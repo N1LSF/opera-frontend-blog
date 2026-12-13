@@ -4,24 +4,56 @@ export const prerender = true;
 import { sanityClient } from '../lib/sanity';
 import MainLayout from '../layouts/MainLayout.astro';
 
-const terms = await sanityClient.fetch(`
-  *[_type == "glossaryTerm"] | order(term asc) {
-    term,
-    definition,
-    termType,
-    "linkedPostSlug": linkedPost->slug.current
-  }
-`);
+const [terms, operaPosts] = await Promise.all([
+  sanityClient.fetch(`
+    *[_type == "glossaryTerm"] | order(term asc) {
+      term,
+      definition,
+      termType,
+      "linkedPostSlug": linkedPost->slug.current
+    }
+  `),
+  sanityClient.fetch(`
+    *[_type == "post" && !(_id in path("drafts.**")) && defined(slug.current) &&
+      (category->slug.current == "opernye-syuzhety" || "opernye-syuzhety" in categories[]->slug.current)] | order(title asc) {
+      "slug": slug.current,
+      title,
+      operaTitle,
+      excerpt
+    }
+  `),
+]);
 
-const grouped: Record<string, typeof terms> = {};
+// Оперы в глоссарии ведутся статьями рубрики «Гид по оперным сюжетам».
+// Если для оперы уже заведён термин вручную — он главнее, дубль не создаём.
+const coveredSlugs = new Set(
+  terms.filter((t: any) => t.termType === 'opera' && t.linkedPostSlug).map((t: any) => t.linkedPostSlug)
+);
 
-terms.forEach((t: any) => {
-  const letter = t.term[0].toUpperCase();
+const allTerms = [...terms];
+for (const post of operaPosts) {
+  if (coveredSlugs.has(post.slug)) continue;
+  allTerms.push({
+    term: post.operaTitle || post.title,
+    definition: post.excerpt || '',
+    termType: 'opera',
+    linkedPostSlug: post.slug,
+  });
+}
+
+allTerms.sort((a: any, b: any) => a.term.localeCompare(b.term, 'ru'));
+
+const grouped: Record<string, any[]> = {};
+
+allTerms.forEach((t: any) => {
+  const letter = t.term.trim()[0].toUpperCase();
   if (!grouped[letter]) grouped[letter] = [];
   grouped[letter].push(t);
 });
 
-const letters = Object.keys(grouped).sort();
+const letters = Object.keys(grouped).sort((a, b) => a.localeCompare(b, 'ru'));
+
+const alphabet = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'.split('');
 
 const typeConfig: Record<string, { label: string }> = {
   term:       { label: 'Термин' },
@@ -43,17 +75,17 @@ const typeConfig: Record<string, { label: string }> = {
     <div class="glossary-controls">
       <div class="glossary-filters" role="tablist">
         <span class="filter-pill"></span>
-        <button class="filter-btn active" data-filter="all" role="tab" aria-selected="true">Все</button>
-        <button class="filter-btn" data-filter="term" role="tab" aria-selected="false">Термины</button>
+        <button class="filter-btn active" data-filter="opera" role="tab" aria-selected="true">Оперы</button>
         <button class="filter-btn" data-filter="librettist" role="tab" aria-selected="false">Либреттисты</button>
-        <button class="filter-btn" data-filter="opera" role="tab" aria-selected="false">Оперы</button>
         <button class="filter-btn" data-filter="person" role="tab" aria-selected="false">Имена</button>
+        <button class="filter-btn" data-filter="term" role="tab" aria-selected="false">Термины</button>
+        <button class="filter-btn" data-filter="all" role="tab" aria-selected="false">Все</button>
       </div>
     </div>
 
     <nav class="glossary-alphabet" aria-label="Алфавитная навигация">
-      {letters.map(letter => (
-        <a href={`#letter-${letter}`} class="alphabet-link">{letter}</a>
+      {alphabet.map(letter => (
+        <a href={`#letter-${letter}`} class={`alphabet-link${grouped[letter] ? '' : ' alphabet-link-empty'}`} aria-disabled={grouped[letter] ? undefined : 'true'}>{letter}</a>
       ))}
     </nav>
 
@@ -66,7 +98,7 @@ const typeConfig: Record<string, { label: string }> = {
           </div>
           <dl class="glossary-list">
             {grouped[letter].map((item: any) => (
-              <div class="glossary-entry" data-type={item.termType}>
+              <div class="glossary-entry" data-type={item.termType} data-letter={item.term.trim()[0].toUpperCase()}>
                                 <dt class="entry-term">
                   {item.linkedPostSlug ? (
                     <a href={`/blog/${item.linkedPostSlug}`} class="entry-link">
@@ -219,6 +251,11 @@ const typeConfig: Record<string, { label: string }> = {
     background: rgba(128, 37, 37, 0.06);
   }
 
+  .alphabet-link-empty {
+    opacity: 0.28;
+    pointer-events: none;
+  }
+
   .glossary-section {
     margin-bottom: 48px;
   }
@@ -349,8 +386,24 @@ const typeConfig: Record<string, { label: string }> = {
 
     .glossary-filters {
       width: 100%;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    /* На узком экране «бегунок» не привязан к обёртке — подсвечиваем кнопку напрямую */
+    .filter-pill {
+      display: none;
+    }
+
+    .filter-btn {
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      background: rgba(128, 37, 37, 0.06);
+    }
+
+    .filter-btn.active {
+      background: var(--accent-primary);
     }
 
     .alphabet-link {
@@ -395,6 +448,43 @@ const typeConfig: Record<string, { label: string }> = {
       pill.style.transform = `translateX(${offsetLeft}px)`;
     }
 
+    function updateAlphabet() {
+      document.querySelectorAll('.alphabet-link').forEach(link => {
+        const letter = link.textContent?.trim();
+        const hasVisible = letter ? !!document.querySelector(`.glossary-entry:not(.hidden)[data-letter="${letter}"]`) : false;
+        link.classList.toggle('alphabet-link-empty', !hasVisible);
+        if (hasVisible) {
+          link.removeAttribute('aria-disabled');
+        } else {
+          link.setAttribute('aria-disabled', 'true');
+        }
+      });
+    }
+
+    function applyFilter(filter: string | null) {
+      let visibleCount = 0;
+      entries.forEach(entry => {
+        const el = entry as HTMLElement;
+        if (filter === 'all' || el.dataset.type === filter) {
+          el.classList.remove('hidden');
+          visibleCount++;
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      sections.forEach(section => {
+        const visible = section.querySelectorAll('.glossary-entry:not(.hidden)');
+        (section as HTMLElement).style.display = visible.length ? '' : 'none';
+      });
+
+      if (emptyState) {
+        emptyState.style.display = visibleCount === 0 ? '' : 'none';
+      }
+
+      updateAlphabet();
+    }
+
     const activeBtn = container.querySelector('.filter-btn.active') as HTMLElement;
     if (activeBtn) {
       pill.style.transition = 'none';
@@ -406,6 +496,9 @@ const typeConfig: Record<string, { label: string }> = {
       });
     }
 
+    // Применяем фильтр вкладки сразу, не дожидаясь клика
+    applyFilter(activeBtn?.getAttribute('data-filter') ?? 'all');
+
     buttons.forEach(btn => {
       btn.addEventListener('click', () => {
         buttons.forEach(b => {
@@ -416,28 +509,7 @@ const typeConfig: Record<string, { label: string }> = {
         btn.setAttribute('aria-selected', 'true');
 
         movePill(btn as HTMLElement);
-
-        const filter = btn.getAttribute('data-filter');
-
-        let visibleCount = 0;
-        entries.forEach(entry => {
-          const el = entry as HTMLElement;
-          if (filter === 'all' || el.dataset.type === filter) {
-            el.classList.remove('hidden');
-            visibleCount++;
-          } else {
-            el.classList.add('hidden');
-          }
-        });
-
-        sections.forEach(section => {
-          const visible = section.querySelectorAll('.glossary-entry:not(.hidden)');
-          (section as HTMLElement).style.display = visible.length ? '' : 'none';
-        });
-
-        if (emptyState) {
-          emptyState.style.display = visibleCount === 0 ? '' : 'none';
-        }
+        applyFilter(btn.getAttribute('data-filter'));
       });
     });
   }

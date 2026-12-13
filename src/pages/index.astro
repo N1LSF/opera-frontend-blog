@@ -5,11 +5,11 @@ import MainLayout from '../layouts/MainLayout.astro';
 
 const [settings, allPosts] = await Promise.all([
     sanityClient.fetch(`*[_type == "siteSettings"][0]{ feedDescription }`),
-    sanityClient.fetch(`*[_type == "post" && !(_id in path("drafts.**"))] | order(publishedAt desc){
+    sanityClient.fetch(`*[_type == "post" && !(_id in path("drafts.**"))] | order(coalesce(publishedAt, _createdAt) desc){
       _id,
       title,
       slug,
-      publishedAt,
+      "publishedAt": coalesce(publishedAt, _createdAt),
       excerpt,
       "categoryName": category->title,
       "categorySlug": category->slug.current,

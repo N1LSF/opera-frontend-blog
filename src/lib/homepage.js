@@ -3,8 +3,8 @@ export const FEED_CATEGORY_SLUG = 'listaya-libretto';
 
 export function buildHomepageSections(posts, feedLimit = 6) {
   const orderedPosts = [...posts].sort((a, b) => {
-    const aDate = Date.parse(a.publishedAt || '') || 0;
-    const bDate = Date.parse(b.publishedAt || '') || 0;
+    const aDate = Date.parse(a.publishedAt || a._createdAt || '') || 0;
+    const bDate = Date.parse(b.publishedAt || b._createdAt || '') || 0;
     return bDate - aDate;
   });
 

@@ -32,11 +32,11 @@ const baseFilter = `_type == "post" && !(_id in path("drafts.**")) && (
 
 let posts: any[];
 if (pageLayout === 'simple') {
-  posts = await sanityClient.fetch(`*[${baseFilter}] | order(publishedAt desc){
-    title, slug, publishedAt, "authorName": author->name, mainImage
+  posts = await sanityClient.fetch(`*[${baseFilter}] | order(coalesce(publishedAt, _createdAt) desc){
+    title, slug, "publishedAt": coalesce(publishedAt, _createdAt), "authorName": author->name, mainImage
   }`);
 } else {
-  posts = await sanityClient.fetch(`*[${baseFilter}] | order(publishedAt desc){
+  posts = await sanityClient.fetch(`*[${baseFilter}] | order(coalesce(publishedAt, _createdAt) desc){
     title, slug, mainImage, "composerName": composer->name, "countryName": country->title, "eraTitle": era->title
   }`);
 }

@@ -17,25 +17,26 @@ export function urlFor(source) {
 
 export function articleImageUrl(source, width = 1200, aspectRatio = null) {
   if (!source) return null;
-  
-  const baseBuilder = urlFor(source)
+
+  let imageBuilder = urlFor(source)
     .width(width)
     .auto('format');
-  
-  // Если задан aspectRatio (например, для карточек), применяем его
+
+  // Если задан aspectRatio (например, для карточек), применяем его.
+  // Строитель URL неизменяемый — результат каждого шага нужно присваивать.
   if (aspectRatio) {
-    baseBuilder.height(Math.round(width / aspectRatio));
-    
+    imageBuilder = imageBuilder.height(Math.round(width / aspectRatio));
+
     // Для карточек с фиксированным aspect ratio используем hotspot
     if (source.hotspot || source.crop) {
-      baseBuilder.fit('crop').crop('focalpoint');
+      imageBuilder = imageBuilder.fit('crop').crop('focalpoint');
     } else {
-      baseBuilder.fit('crop');
+      imageBuilder = imageBuilder.fit('crop');
     }
   }
   // Для hero-изображений НЕ задаём height — пусть показывается в оригинальных пропорциях
-  
-  return baseBuilder.url();
+
+  return imageBuilder.url();
 }
 
 /**

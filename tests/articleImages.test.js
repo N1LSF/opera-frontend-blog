@@ -9,17 +9,24 @@ const source = {
   },
 };
 
-test('article covers and inline illustrations share a cropped 16:9 ratio', () => {
+test('article covers and inline illustrations keep original proportions', () => {
   const coverUrl = new URL(articleImageUrl(source, 1200));
   const inlineUrl = new URL(articleImageUrl(source, 960));
 
   assert.equal(coverUrl.searchParams.get('w'), '1200');
-  assert.equal(coverUrl.searchParams.get('h'), '675');
+  assert.equal(coverUrl.searchParams.get('h'), null);
   assert.equal(inlineUrl.searchParams.get('w'), '960');
-  assert.equal(inlineUrl.searchParams.get('h'), '540');
+  assert.equal(inlineUrl.searchParams.get('h'), null);
 
   for (const url of [coverUrl, inlineUrl]) {
-    assert.equal(url.searchParams.get('fit'), 'crop');
     assert.equal(url.searchParams.get('auto'), 'format');
   }
+});
+
+test('aspect ratio crops only when one is requested', () => {
+  const cardUrl = new URL(articleImageUrl(source, 560, 4 / 3));
+
+  assert.equal(cardUrl.searchParams.get('w'), '560');
+  assert.equal(cardUrl.searchParams.get('h'), '420');
+  assert.equal(cardUrl.searchParams.get('fit'), 'crop');
 });

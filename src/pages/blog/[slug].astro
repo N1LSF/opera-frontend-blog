@@ -31,10 +31,12 @@ const { slug } = Astro.params;
 
 const post = await sanityClient.fetch(`*[_type == "post" && slug.current == $slug][0]{
   title,
-  publishedAt,
+  excerpt,
+  "publishedAt": coalesce(publishedAt, _createdAt),
   mainImage{
     asset,
     alt,
+    caption,
     layout
   },
   body[]{
@@ -119,14 +121,19 @@ const hasAttachment = post.attachment && post.attachment.url;
             </div>
         </header>
 
+        {post.excerpt && (
+            <p class="article-lead">{post.excerpt}</p>
+        )}
+
         {post.mainImage && (
-            <div class={`article-hero-image hero-${post.mainImage.layout || 'horizontal'}`}>
+            <figure class={`article-hero-image hero-${post.mainImage.layout || 'horizontal'}`}>
                 <img
                     src={articleImageUrl(post.mainImage, 1200)}
                     alt={post.mainImage.alt || post.title}
                     loading="eager"
                 />
-            </div>
+                {post.mainImage.caption && <figcaption>{post.mainImage.caption}</figcaption>}
+            </figure>
         )}
 
         <div class="editorial-content">
@@ -251,13 +258,35 @@ const hasAttachment = post.attachment && post.attachment.url;
 
     .article-hero-image {
         width: 100%;
-        margin-bottom: 60px;
+        margin: 0 auto 60px;
         border-radius: 24px;
         overflow: hidden;
         box-shadow: 0 10px 40px rgba(0,0,0,0.04);
         display: flex;
+        flex-wrap: wrap;
         justify-content: center;
         align-items: center;
+    }
+
+    .article-hero-image figcaption {
+        flex-basis: 100%;
+        padding: 14px 20px;
+        font-family: var(--font-body);
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: var(--text-muted);
+        font-style: italic;
+        text-align: center;
+    }
+
+    .article-lead {
+        max-width: 62ch;
+        margin: 0 auto 44px;
+        font-family: var(--font-body);
+        font-size: 1.2rem;
+        line-height: 1.65;
+        color: var(--text-muted);
+        text-align: left;
     }
 
     /* Горизонтальный формат (по умолчанию) */
